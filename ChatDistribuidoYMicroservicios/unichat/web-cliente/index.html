@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UniChat — Cliente Web Distribuido</title>
+  <style>
+    :root {
+      --bg-outer: #e8f0fe;
+      --win-bg: #eef4ff;
+      --win-border: #2b4584;
+      --header-top: #c2d6fb;
+      --header-bot: #9cbaf2;
+      --card-bg: #f6f9ff;
+      --card-head: #dce8fc;
+      --card-border: #c0d6f0;
+      --info-bg: #e8f1fd;
+      --text: #1e293b;
+      --muted: #526581;
+      --btn-blue: #4a89dc;
+      --btn-blue-hover: #3b78cb;
+      --ok-bg: #d5f3df;
+      --ok-border: #4ea86d;
+      --ok-text: #0f3d21;
+      --err-bg: #fee2e2;
+      --err-border: #f87171;
+      --err-text: #7f1d1d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+      background: var(--bg-outer);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+    }
+    .app-window {
+      width: 100%;
+      max-width: 1440px;
+      background: var(--win-bg);
+      border: 1.5px solid var(--win-border);
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(30, 58, 138, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header.window-header {
+      background: linear-gradient(180deg, var(--header-top) 0%, var(--header-bot) 100%);
+      border-bottom: 1.5px solid var(--win-border);
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .window-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: #0f172a;
+    }
+    .window-title h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.1px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 0.76rem;
+    }
+    .badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid #8aa6db;
+      color: #1e3a8a;
+      font-weight: 500;
+    }
+    .badge.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+    .badge.warn {
+      background: #fef3c7;
+      border-color: #d97706;
+      color: #78350f;
+    }
+    .badge.err {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #0f172a;
+      user-select: none;
+      margin-left: 4px;
+    }
+    .win-btn {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      opacity: 0.85;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 25fr 50fr 25fr;
+      gap: 10px;
+      padding: 10px;
+      align-items: stretch;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--win-border);
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(43, 69, 132, 0.08);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .card-header {
+      background: var(--card-head);
+      border-bottom: 1px solid var(--card-border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-chevron {
+      color: #1e3a8a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      opacity: 0.8;
+    }
+    .card-body {
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+    .rooms-card { flex: 1; }
+    label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      display: block;
+      margin-bottom: 4px;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid #96b4e3;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--btn-blue);
+      box-shadow: 0 0 0 2px rgba(74, 137, 220, 0.2);
+    }
+    input[type="text"]:disabled {
+      background: #f1f5f9;
+      color: #64748b;
+    }
+    button {
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid #3570be;
+      background: var(--btn-blue);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.83rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease;
+    }
+    button:hover:not(:disabled) {
+      background: var(--btn-blue-hover);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid #8aa6db;
+    }
+    button.secondary:hover:not(:disabled) {
+      background: #edf3ff;
+    }
+    button.outline-dark {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1.5px solid var(--win-border);
+    }
+    button.outline-dark:hover:not(:disabled) {
+      background: #edf3ff;
+    }
+    button.warn-btn {
+      background: var(--btn-blue);
+      border-color: #3570be;
+      color: #ffffff;
+    }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row > input[type="text"] { flex: 1; min-width: 0; }
+    .status-box {
+      font-size: 0.8rem;
+      line-height: 1.35;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--info-bg);
+      border: 1px solid var(--card-border);
+      color: #1e293b;
+      word-break: break-word;
+    }
+    .status-box.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-box.ok::before {
+      content: "✓";
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #2e9d59;
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .status-box.err {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+      font-weight: 500;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text);
+      margin: 2px 0;
+      cursor: pointer;
+    }
+    .checkbox-row input[type="checkbox"] {
+      accent-color: var(--btn-blue);
+      margin-top: 2px;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+    .rooms-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .room-item {
+      background: #ffffff;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.82rem;
+      box-shadow: 0 1px 2px rgba(30, 58, 138, 0.04);
+    }
+    .room-item.active {
+      border: 1.5px solid var(--btn-blue);
+      background: #eef5ff;
+    }
+    .room-meta {
+      color: var(--muted);
+      font-size: 0.74rem;
+      word-break: break-all;
+    }
+    .chat-panel {
+      min-height: 580px;
+    }
+    .chat-header {
+      background: var(--card-head);
+      border-bottom: 1px solid var(--card-border);
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chat-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    #room-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .chat-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+    }
+    .messages {
+      flex: 1;
+      min-height: 380px;
+      max-height: 490px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .msg {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-size: 0.86rem;
+      line-height: 1.4;
+      color: #0f172a;
+    }
+    .msg.mine {
+      background: #f0f6ff;
+    }
+    .msg-head {
+      display: inline-flex;
+      flex-direction: row-reverse;
+      align-items: baseline;
+      gap: 5px;
+      font-size: inherit;
+      margin: 0;
+    }
+    .msg-head > span:last-child {
+      color: #475569;
+      font-variant-numeric: tabular-nums;
+    }
+    .msg-head > span:last-child::before { content: "["; }
+    .msg-head > span:last-child::after { content: "]"; }
+    .msg-head > span:first-child::after {
+      content: ":";
+      color: #334155;
+      font-weight: 600;
+    }
+    .msg-user {
+      color: #1e3a8a;
+      font-weight: 700;
+    }
+    .msg.mine .msg-user {
+      color: #2563eb;
+    }
+    .msg-head > span:first-child > span:last-child {
+      color: #64748b;
+      font-size: 0.77rem;
+      font-weight: 400;
+    }
+    .msg > div:last-child {
+      color: #0f172a;
+      word-break: break-word;
+    }
+    .msg.sys {
+      display: block;
+      background: transparent;
+      border: none;
+      color: #475569;
+      font-size: 0.84rem;
+      font-style: italic;
+      padding: 2px 4px;
+    }
+    .typing-bar {
+      min-height: 18px;
+      font-size: 0.8rem;
+      color: #3570be;
+      font-style: italic;
+      padding-left: 2px;
+    }
+    .presence-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .presence-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      background: #ffffff;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      font-size: 0.83rem;
+      color: #0f172a;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .empty-presence {
+      text-align: center;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #1e3a8a;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-window">
+    <header class="window-header">
+      <div class="window-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          <circle cx="9" cy="10" r="1" fill="#1e3a8a"/>
+          <circle cx="12" cy="10" r="1" fill="#1e3a8a"/>
+          <circle cx="15" cy="10" r="1" fill="#1e3a8a"/>
+        </svg>
+        <h1>UniChat — Cliente Web Distribuido</h1>
+      </div>
+      <div class="header-right">
+        <div class="badges">
+          <span id="badge-user" class="badge">Usuario: sin identificar</span>
+          <span id="badge-ws" class="badge">WS: desconectado</span>
+          <span id="badge-gw" class="badge">Gateway: —</span>
+        </div>
+        <div class="window-controls" aria-hidden="true">
+          <span class="win-btn">─</span>
+          <span class="win-btn">▢</span>
+          <span class="win-btn">✕</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Columna izquierda (25%): Tarjeta Usuario + Tarjeta Salas -->
+      <div class="left-col">
+        <section class="card">
+          <div class="card-header">
+            <h2>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              1. Usuario
+            </h2>
+            <span class="card-chevron" aria-hidden="true">^</span>
+          </div>
+          <div class="card-body">
+            <div>
+              <label for="input-usuario">Nombre de usuario</label>
+              <div class="row">
+                <input id="input-usuario" type="text" maxlength="30" placeholder="ej. ana" />
+                <button id="btn-registrar" type="button">Registrar</button>
+              </div>
+            </div>
+            <div class="row">
+              <button id="btn-usar-existente" type="button" class="secondary" style="width:100%">
+                Usar usuario ya registrado (GET /api/usuarios/{nombre})
+              </button>
+            </div>
+            <div id="user-status" class="status-box">Ingresa un nombre para registrarte (201/409) o consultar.</div>
+          </div>
+        </section>
+
+        <section class="card rooms-card">
+          <div class="card-header">
+            <h2>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+              2. Salas
+            </h2>
+            <span class="card-chevron" aria-hidden="true">^</span>
+          </div>
+          <div class="card-body">
+            <div>
+              <label for="input-sala-nombre">Nueva sala</label>
+              <input id="input-sala-nombre" type="text" maxlength="60" placeholder="ej. Sistemas Distribuidos" />
+            </div>
+            <label class="checkbox-row">
+              <input id="chk-notif" type="checkbox" checked />
+              notificacion_activa (Telegram + sistema externo)
+            </label>
+            <div class="row">
+              <button id="btn-crear-sala" type="button" style="flex:1">Crear sala</button>
+              <button id="btn-refrescar-salas" type="button" class="secondary">Refrescar</button>
+            </div>
+            <div id="sala-status" class="status-box">Salas cargadas vía HAProxy → Gateway → ms-salas.</div>
+            <div id="rooms-list" class="rooms-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Columna central (50%): Chat en tiempo real + Historial -->
+      <section class="card chat-panel">
+        <div class="chat-header">
+          <div class="chat-title-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              <line x1="8" y1="9" x2="16" y2="9"/>
+              <line x1="8" y1="13" x2="13" y2="13"/>
+            </svg>
+            <div>
+              <strong id="room-title">Ninguna sala seleccionada</strong>
+              <div id="room-subtitle" class="room-meta">Únete o crea una sala para ver los últimos 50 mensajes y chatear.</div>
+            </div>
+          </div>
+          <div class="row">
+            <button id="btn-simular-caida" type="button" class="warn-btn" disabled title="Cierra el socket abruptamente para demostrar reconexión automática cada 2s">
+              Reconectar WS
+            </button>
+            <button id="btn-salir-sala" type="button" class="outline-dark" disabled>Salir</button>
+          </div>
+        </div>
+
+        <div class="chat-body">
+          <div id="messages" class="messages"></div>
+          <div id="typing-bar" class="typing-bar"></div>
+
+          <form id="form-msg" class="row">
+            <input id="input-msg" type="text" maxlength="2000" placeholder="Escribe un mensaje..." disabled autocomplete="off" />
+            <button id="btn-enviar" type="submit" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="22" y1="2" x2="11" y2="13"/>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+              Enviar (WS)
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Columna derecha (25%): Presencia TTL por sala -->
+      <section class="card">
+        <div class="card-header">
+          <h2>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="16" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+            3. En línea en sala
+          </h2>
+          <span class="card-chevron" aria-hidden="true">^</span>
+        </div>
+        <div class="card-body">
+          <div class="status-box">
+            Snapshot inicial vía <code>GET /api/presencia/{salaId}</code> + eventos Redis Pub/Sub (heartbeat cada 10s, TTL 30s).
+          </div>
+          <button id="btn-refrescar-presencia" type="button" class="outline-dark" disabled style="width:100%">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"/>
+              <line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            Actualizar snapshot
+          </button>
+          <ul id="presence-list" class="presence-list"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const state = {
+        usuario: '',
+        salaActual: null,
+        ws: null,
+        reconectarActivo: false,
+        heartbeatTimer: null,
+        reconnectTimer: null,
+        ultimoTypingEnvio: 0,
+        typingStopTimer: null,
+        seenEventIds: new Set(),
+        onlineUsers: new Map(),   // usuario -> { usuario, instancia }
+        typingUsers: new Set()
+      };
+
+      const el = {
+        badgeUser: document.getElementById('badge-user'),
+        badgeWs: document.getElementById('badge-ws'),
+        badgeGw: document.getElementById('badge-gw'),
+        inputUsuario: document.getElementById('input-usuario'),
+        btnRegistrar: document.getElementById('btn-registrar'),
+        btnUsarExistente: document.getElementById('btn-usar-existente'),
+        userStatus: document.getElementById('user-status'),
+        inputSalaNombre: document.getElementById('input-sala-nombre'),
+        chkNotif: document.getElementById('chk-notif'),
+        btnCrearSala: document.getElementById('btn-crear-sala'),
+        btnRefrescarSalas: document.getElementById('btn-refrescar-salas'),
+        salaStatus: document.getElementById('sala-status'),
+        roomsList: document.getElementById('rooms-list'),
+        roomTitle: document.getElementById('room-title'),
+        roomSubtitle: document.getElementById('room-subtitle'),
+        btnSimularCaida: document.getElementById('btn-simular-caida'),
+        btnSalirSala: document.getElementById('btn-salir-sala'),
+        messages: document.getElementById('messages'),
+        typingBar: document.getElementById('typing-bar'),
+        formMsg: document.getElementById('form-msg'),
+        inputMsg: document.getElementById('input-msg'),
+        btnEnviar: document.getElementById('btn-enviar'),
+        btnRefrescarPresencia: document.getElementById('btn-refrescar-presencia'),
+        presenceList: document.getElementById('presence-list')
+      };
+
+      function setStatus(node, text, kind = '') {
+        node.textContent = text;
+        node.className = 'status-box' + (kind ? ' ' + kind : '');
+      }
+
+      function actualizarBadges(gwHeader) {
+        el.badgeUser.textContent = state.usuario ? `Usuario: ${state.usuario}` : 'Usuario: sin identificar';
+        el.badgeUser.className = 'badge' + (state.usuario ? ' ok' : '');
+        if (gwHeader) {
+          el.badgeGw.textContent = `Gateway: ${gwHeader}`;
+        }
+      }
+
+      function setWsBadge(texto, kind = '') {
+        el.badgeWs.textContent = `WS: ${texto}`;
+        el.badgeWs.className = 'badge' + (kind ? ' ' + kind : '');
+      }
+
+      async function apiFetch(url, options = {}) {
+        const resp = await fetch(url, {
+          headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+          ...options
+        });
+        const gw = resp.headers.get('X-Gateway');
+        const inst = resp.headers.get('X-Instance');
+        if (gw) actualizarBadges(inst ? `${gw} → ${inst}` : gw);
+        let data = null;
+        const txt = await resp.text();
+        try { data = txt ? JSON.parse(txt) : null; } catch { data = { raw: txt }; }
+        return { resp, data };
+      }
+
+      // 1. Registro / consulta de usuario
+      async function registrarUsuario() {
+        const nombre = el.inputUsuario.value.trim();
+        if (!nombre) {
+          setStatus(el.userStatus, 'Ingresa un nombre de usuario.', 'err');
+          return;
+        }
+        try {
+          const { resp, data } = await apiFetch('/api/usuarios', {
+            method: 'POST',
+            body: JSON.stringify({ nombre })
+          });
+          if (resp.status === 201) {
+            state.usuario = data.nombre || nombre;
+            actualizarBadges();
+            setStatus(el.userStatus, `HTTP 201 Created — Registrado "${state.usuario}" (instancia=${data.instancia || resp.headers.get('X-Instance') || '?'})`, 'ok');
+          } else if (resp.status === 409) {
+            const msg = (data && data.mensaje) ? data.mensaje : 'Nombre duplicado';
+            setStatus(el.userStatus, `HTTP 409 Conflict — ${msg}`, 'err');
+          } else {
+            const msg = (data && (data.mensaje || data.error)) || `HTTP ${resp.status}`;
+            setStatus(el.userStatus, `HTTP ${resp.status} — ${msg}`, 'err');
+          }
+        } catch (err) {
+          setStatus(el.userStatus, `Error de red: ${err.message}`, 'err');
+        }
+      }
+
+      async function usarUsuarioExistente() {
+        const nombre = el.inputUsuario.value.trim();
+        if (!nombre) {
+          setStatus(el.userStatus, 'Ingresa un nombre para consultar.', 'err');
+          return;
+        }
+        try {
+          const { resp, data } = await apiFetch(`/api/usuarios/${encodeURIComponent(nombre)}`);
+          if (resp.ok && data) {
+            state.usuario = data.nombre || nombre;
+            actualizarBadges();
+            setStatus(el.userStatus, `HTTP ${resp.status} OK — Activo como "${state.usuario}" (instancia=${data.instancia || '?'})`, 'ok');
+          } else {
+            const msg = (data && (data.mensaje || data.error)) || `HTTP ${resp.status}`;
+            setStatus(el.userStatus, `HTTP ${resp.status} — ${msg}`, 'err');
+          }
+        } catch (err) {
+          setStatus(el.userStatus, `Error consultando usuario: ${err.message}`, 'err');
+        }
+      }
+
+      // 2. Listar, crear y unirse a salas
+      async function cargarSalas() {
+        try {
+          const { resp, data } = await apiFetch('/api/salas');
+          if (!resp.ok) {
+            setStatus(el.salaStatus, `Error cargando salas: HTTP ${resp.status}`, 'err');
+            return;
+          }
+          const salas = Array.isArray(data) ? data : (data && data.salas ? data.salas : []);
+          renderSalas(salas);
+        } catch (err) {
+          setStatus(el.salaStatus, `Error cargando salas: ${err.message}`, 'err');
+        }
+      }
+
+      function renderSalas(salas) {
+        el.roomsList.innerHTML = '';
+        if (salas.length === 0) {
+          const vacio = document.createElement('div');
+          vacio.className = 'room-meta';
+          vacio.textContent = 'No hay salas creadas todavía.';
+          el.roomsList.appendChild(vacio);
+          return;
+        }
+        salas.forEach((sala) => {
+          const item = document.createElement('div');
+          item.className = 'room-item' + (state.salaActual && state.salaActual.id === sala.id ? ' active' : '');
+
+          const title = document.createElement('strong');
+          title.textContent = sala.nombre;
+
+          const meta = document.createElement('div');
+          meta.className = 'room-meta';
+          const miembros = Array.isArray(sala.miembros) ? sala.miembros.join(', ') : '';
+          meta.textContent = `Creada por: ${sala.creadaPor} | Telegram: ${sala.notificacion_activa ? 'ON' : 'OFF'} | Miembros: ${miembros || '-'}`;
+
+          const idLine = document.createElement('div');
+          idLine.className = 'room-meta';
+          idLine.textContent = `ID: ${sala.id}`;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = (state.salaActual && state.salaActual.id === sala.id) ? 'En sala' : 'Unirme y entrar';
+          btn.addEventListener('click', () => unirseYEntrar(sala));
+
+          item.append(title, meta, idLine, btn);
+          el.roomsList.appendChild(item);
+        });
+      }
+
+      async function crearSala() {
+        if (!state.usuario) {
+          setStatus(el.salaStatus, 'Primero registra o selecciona un usuario.', 'err');
+          return;
+        }
+        const nombre = el.inputSalaNombre.value.trim();
+        if (!nombre) {
+          setStatus(el.salaStatus, 'Ingresa el nombre de la sala.', 'err');
+          return;
+        }
+        try {
+          const { resp, data } = await apiFetch('/api/salas', {
+            method: 'POST',
+            body: JSON.stringify({
+              nombre,
+              creadaPor: state.usuario,
+              notificacion_activa: el.chkNotif.checked
+            })
+          });
+          if (resp.status === 201) {
+            el.inputSalaNombre.value = '';
+            setStatus(el.salaStatus, `Sala "${data.nombre}" creada (HTTP 201).`, 'ok');
+            await cargarSalas();
+          } else {
+            const msg = (data && (data.mensaje || data.error)) || `HTTP ${resp.status}`;
+            setStatus(el.salaStatus, `HTTP ${resp.status} — ${msg}`, 'err');
+          }
+        } catch (err) {
+          setStatus(el.salaStatus, `Error creando sala: ${err.message}`, 'err');
+        }
+      }
+
+      async function unirseYEntrar(sala) {
+        if (!state.usuario) {
+          setStatus(el.salaStatus, 'Primero registra o selecciona un usuario.', 'err');
+          return;
+        }
+        try {
+          const { resp, data } = await apiFetch(`/api/salas/${encodeURIComponent(sala.id)}/unirse`, {
+            method: 'POST',
+            body: JSON.stringify({ usuario: state.usuario })
+          });
+          if (!resp.ok) {
+            const msg = (data && (data.mensaje || data.error)) || `HTTP ${resp.status}`;
+            setStatus(el.salaStatus, `Error al unirse: ${msg}`, 'err');
+            return;
+          }
+          const salaAct = data || sala;
+          await entrarASala(salaAct);
+          await cargarSalas();
+        } catch (err) {
+          setStatus(el.salaStatus, `Error al unirse: ${err.message}`, 'err');
+        }
+      }
+
+      // 3. Historial, presencia y WebSocket
+      async function entrarASala(sala) {
+        desconectarWS(false);
+        state.salaActual = sala;
+        state.reconectarActivo = true;
+        state.seenEventIds.clear();
+        state.onlineUsers.clear();
+        state.typingUsers.clear();
+        el.messages.innerHTML = '';
+        renderTyping();
+        renderPresencia();
+
+        el.roomTitle.textContent = sala.nombre;
+        el.roomSubtitle.textContent = `Sala ID: ${sala.id}`;
+        el.inputMsg.disabled = false;
+        el.btnEnviar.disabled = false;
+        el.btnSalirSala.disabled = false;
+        el.btnSimularCaida.disabled = false;
+        el.btnRefrescarPresencia.disabled = false;
+
+        await cargarHistorial(sala.id);
+        await cargarPresencia(sala.id);
+        conectarWS();
+      }
+
+      async function cargarHistorial(salaID) {
+        try {
+          const { resp, data } = await apiFetch(`/api/historial/${encodeURIComponent(salaID)}?page=0&size=50`);
+          if (!resp.ok || !data || !Array.isArray(data.mensajes)) return;
+          if (data.mensajes.length > 0) {
+            agregarSistema(`Historial cargado (${data.mensajes.length} de ${data.totalElementos || data.mensajes.length} mensajes).`);
+          }
+          data.mensajes.forEach((m) => pintarMensaje({
+            eventId: m.id,
+            usuario: m.usuario,
+            contenido: m.contenido,
+            instancia: m.instancia,
+            enviadoEn: m.enviadoEn
+          }));
+        } catch (err) {
+          agregarSistema(`No se pudo cargar historial: ${err.message}`);
+        }
+      }
+
+      async function cargarPresencia(salaID) {
+        try {
+          const { resp, data } = await apiFetch(`/api/presencia/${encodeURIComponent(salaID)}`);
+          if (!resp.ok || !data || !Array.isArray(data.usuariosEnLinea)) return;
+          state.onlineUsers.clear();
+          data.usuariosEnLinea.forEach((u) => {
+            state.onlineUsers.set(u.usuario, { usuario: u.usuario, instancia: u.instancia || '' });
+          });
+          renderPresencia();
+        } catch (err) {
+          agregarSistema(`Error consultando presencia: ${err.message}`);
+        }
+      }
+
+      function conectarWS() {
+        if (!state.salaActual || !state.usuario) return;
+        limpiarTimersWS();
+
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const url = `${proto}//${location.host}/ws?usuario=${encodeURIComponent(state.usuario)}&sala=${encodeURIComponent(state.salaActual.id)}`;
+        setWsBadge('conectando...', 'warn');
+
+        const ws = new WebSocket(url);
+        state.ws = ws;
+
+        ws.onopen = () => {
+          setWsBadge(`conectado (${state.usuario})`, 'ok');
+          agregarSistema(`WebSocket conectado a sala ${state.salaActual.nombre}.`);
+          cargarPresencia(state.salaActual.id);
+          state.heartbeatTimer = setInterval(() => {
+            if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+              state.ws.send(JSON.stringify({ tipo: 'heartbeat' }));
+            }
+          }, 10000);
+        };
+
+        ws.onmessage = (event) => {
+          let ev;
+          try { ev = JSON.parse(event.data); } catch { return; }
+          manejarEventoWS(ev);
+        };
+
+        ws.onclose = () => {
+          if (state.heartbeatTimer) {
+            clearInterval(state.heartbeatTimer);
+            state.heartbeatTimer = null;
+          }
+          if (!state.reconectarActivo || !state.salaActual) {
+            setWsBadge('desconectado');
+            return;
+          }
+          setWsBadge('reconectando en 2s...', 'err');
+          agregarSistema('Conexión WebSocket cerrada. Reintentando en 2 s...');
+          state.reconnectTimer = setTimeout(async () => {
+            if (!state.reconectarActivo || !state.salaActual) return;
+            await cargarHistorial(state.salaActual.id);
+            conectarWS();
+          }, 2000);
+        };
+      }
+
+      function manejarEventoWS(ev) {
+        switch (ev.tipo) {
+          case 'mensaje':
+            state.typingUsers.delete(ev.usuario);
+            renderTyping();
+            pintarMensaje(ev);
+            break;
+          case 'usuario_en_linea':
+            state.onlineUsers.set(ev.usuario, { usuario: ev.usuario, instancia: '' });
+            renderPresencia();
+            agregarSistema(`${ev.usuario} se ha conectado.`);
+            break;
+          case 'usuario_fuera_linea':
+            state.onlineUsers.delete(ev.usuario);
+            state.typingUsers.delete(ev.usuario);
+            renderPresencia();
+            renderTyping();
+            agregarSistema(`${ev.usuario} pasó a fuera de línea.`);
+            break;
+          case 'usuario_escribiendo':
+            if (ev.usuario !== state.usuario) {
+              state.typingUsers.add(ev.usuario);
+              renderTyping();
+            }
+            break;
+          case 'usuario_dejo_escribir':
+            state.typingUsers.delete(ev.usuario);
+            renderTyping();
+            break;
+        }
+      }
+
+      function pintarMensaje(ev) {
+        const id = ev.eventId || ev.id;
+        if (id && state.seenEventIds.has(id)) return;
+        if (id) state.seenEventIds.add(id);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'msg' + (ev.usuario === state.usuario ? ' mine' : '');
+
+        const head = document.createElement('div');
+        head.className = 'msg-head';
+
+        const left = document.createElement('span');
+        const userSpan = document.createElement('span');
+        userSpan.className = 'msg-user';
+        userSpan.textContent = ev.usuario || 'anónimo';
+        const viaSpan = document.createElement('span');
+        viaSpan.textContent = ev.instancia ? ` · vía ${ev.instancia}` : '';
+        left.append(userSpan, viaSpan);
+
+        const right = document.createElement('span');
+        right.textContent = ev.enviadoEn ? new Date(ev.enviadoEn).toLocaleTimeString() : '';
+        head.append(left, right);
+
+        const body = document.createElement('div');
+        body.textContent = ev.contenido || '';
+
+        wrap.append(head, body);
+        el.messages.appendChild(wrap);
+        el.messages.scrollTop = el.messages.scrollHeight;
+      }
+
+      function agregarSistema(texto) {
+        const div = document.createElement('div');
+        div.className = 'msg sys';
+        div.textContent = `[${new Date().toLocaleTimeString()}] ${texto}`;
+        el.messages.appendChild(div);
+        el.messages.scrollTop = el.messages.scrollHeight;
+      }
+
+      function renderPresencia() {
+        el.presenceList.innerHTML = '';
+        if (state.onlineUsers.size === 0) {
+          const li = document.createElement('li');
+          li.className = 'room-meta';
+          li.textContent = 'Sin usuarios conectados en esta sala.';
+          el.presenceList.appendChild(li);
+          return;
+        }
+        Array.from(state.onlineUsers.values())
+          .sort((a, b) => a.usuario.localeCompare(b.usuario))
+          .forEach((u) => {
+            const li = document.createElement('li');
+            li.className = 'presence-item';
+            const left = document.createElement('span');
+            const dot = document.createElement('span');
+            dot.className = 'dot';
+            left.append(dot, document.createTextNode(u.usuario));
+            const inst = document.createElement('span');
+            inst.className = 'room-meta';
+            inst.textContent = u.instancia || 'en línea';
+            li.append(left, inst);
+            el.presenceList.appendChild(li);
+          });
+      }
+
+      function renderTyping() {
+        const lista = Array.from(state.typingUsers);
+        if (lista.length === 0) {
+          el.typingBar.textContent = '';
+        } else if (lista.length === 1) {
+          el.typingBar.textContent = `${lista[0]} está escribiendo…`;
+        } else {
+          el.typingBar.textContent = `${lista.join(', ')} están escribiendo…`;
+        }
+      }
+
+      function limpiarTimersWS() {
+        if (state.heartbeatTimer) {
+          clearInterval(state.heartbeatTimer);
+          state.heartbeatTimer = null;
+        }
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        if (state.typingStopTimer) {
+          clearTimeout(state.typingStopTimer);
+          state.typingStopTimer = null;
+        }
+      }
+
+      function desconectarWS(limpiarSala = true) {
+        state.reconectarActivo = false;
+        limpiarTimersWS();
+        if (state.ws) {
+          try { state.ws.close(1000, 'salida limpia'); } catch {}
+          state.ws = null;
+        }
+        if (limpiarSala) {
+          state.salaActual = null;
+          el.roomTitle.textContent = 'Ninguna sala seleccionada';
+          el.roomSubtitle.textContent = 'Únete o crea una sala para ver los últimos 50 mensajes y chatear.';
+          el.inputMsg.disabled = true;
+          el.btnEnviar.disabled = true;
+          el.btnSalirSala.disabled = true;
+          el.btnSimularCaida.disabled = true;
+          el.btnRefrescarPresencia.disabled = true;
+          state.onlineUsers.clear();
+          state.typingUsers.clear();
+          renderPresencia();
+          renderTyping();
+          setWsBadge('desconectado');
+          cargarSalas();
+        }
+      }
+
+      function enviarMensajeWS(e) {
+        e.preventDefault();
+        const texto = el.inputMsg.value.trim();
+        if (!texto || !state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+        state.ws.send(JSON.stringify({ tipo: 'mensaje', contenido: texto }));
+        el.inputMsg.value = '';
+        if (state.typingStopTimer) {
+          clearTimeout(state.typingStopTimer);
+          state.typingStopTimer = null;
+        }
+      }
+
+      function manejarTyping() {
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+        if (state.typingStopTimer) clearTimeout(state.typingStopTimer);
+        state.typingStopTimer = setTimeout(() => {
+          state.typingStopTimer = null;
+        }, 2000);
+
+        const ahora = Date.now();
+        if (ahora - state.ultimoTypingEnvio >= 1000) {
+          state.ultimoTypingEnvio = ahora;
+          state.ws.send(JSON.stringify({ tipo: 'typing' }));
+        }
+      }
+
+      el.btnRegistrar.addEventListener('click', registrarUsuario);
+      el.btnUsarExistente.addEventListener('click', usarUsuarioExistente);
+      el.btnCrearSala.addEventListener('click', crearSala);
+      el.btnRefrescarSalas.addEventListener('click', cargarSalas);
+      el.formMsg.addEventListener('submit', enviarMensajeWS);
+      el.inputMsg.addEventListener('input', manejarTyping);
+      el.btnSalirSala.addEventListener('click', () => desconectarWS(true));
+      el.btnRefrescarPresencia.addEventListener('click', () => {
+        if (state.salaActual) cargarPresencia(state.salaActual.id);
+      });
+      el.btnSimularCaida.addEventListener('click', () => {
+        if (state.ws) {
+          agregarSistema('Forzando cierre de WebSocket para probar reconexión automática...');
+          state.ws.close();
+        }
+      });
+
+      cargarSalas();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,445 @@
+# UniChat - Docker Compose incremental (Fase 4: + Redis broker externo + 3 chat-servers + Gateway WS)
+# Cada microservicio REST tiene su propio PostgreSQL en RAM (tmpfs).
+# Redis es exclusivamente broker Pub/Sub (sin persistencia) y TTL.
+
+name: unichat
+
+x-chat-server: &chat-server
+  build:
+    context: ./unichat
+    dockerfile: chat-server/Dockerfile
+  image: unichat-chat-server:latest
+  environment: &chat-env
+    SERVICE_NAME: chat-server
+    PORT: "8090"
+    REDIS_URL: redis://redis:6379/0
+    RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+    SALAS_URL: http://ms-salas:8082
+  depends_on:
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+    ms-salas:
+      condition: service_healthy
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/health"]
+    interval: 3s
+    timeout: 2s
+    retries: 10
+    start_period: 5s
+  networks: [unichat-red]
+
+x-api-gateway: &api-gateway
+  build:
+    context: ./unichat
+    dockerfile: api-gateway/Dockerfile
+  image: unichat-api-gateway:latest
+  environment: &gateway-env
+    SERVICE_NAME: api-gateway
+    PORT: "8080"
+    USUARIOS_UPSTREAMS: http://ms-usuarios:8081,http://ms-usuarios-2:8081
+    SALAS_UPSTREAM: http://ms-salas:8082
+    HISTORIAL_UPSTREAM: http://ms-historial:8083
+    CHAT_UPSTREAMS: http://chat-server-1:8090,http://chat-server-2:8090,http://chat-server-3:8090
+  depends_on:
+    ms-usuarios:
+      condition: service_healthy
+    ms-usuarios-2:
+      condition: service_healthy
+    ms-salas:
+      condition: service_healthy
+    ms-historial:
+      condition: service_healthy
+      # chat-server-1..3 también deben estar healthy
+    chat-server-1:
+      condition: service_healthy
+    chat-server-2:
+      condition: service_healthy
+    chat-server-3:
+      condition: service_healthy
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+    interval: 3s
+    timeout: 2s
+    retries: 10
+    start_period: 5s
+  networks: [unichat-red]
+
+services:
+  postgres-usuarios:
+    image: postgres:16-alpine
+    container_name: postgres-usuarios
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-unichat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-unichat}
+      POSTGRES_DB: usuarios
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=128m
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unichat} -d usuarios"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    networks: [unichat-red]
+
+  postgres-salas:
+    image: postgres:16-alpine
+    container_name: postgres-salas
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-unichat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-unichat}
+      POSTGRES_DB: salas
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=128m
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unichat} -d salas"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    networks: [unichat-red]
+
+  postgres-historial:
+    image: postgres:16-alpine
+    container_name: postgres-historial
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-unichat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-unichat}
+      POSTGRES_DB: historial
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=256m
+    ports:
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unichat} -d historial"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    networks: [unichat-red]
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    # --notify-keyspace-events Ex habilita notificaciones de expiración (__keyevent@0__:expired)
+    # para que los chat-servers detecten expiración de presence:* (30s) y typing:* (3s) sin polling.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--notify-keyspace-events", "Ex"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    networks: [unichat-red]
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [unichat-red]
+
+  ms-usuarios:
+    build:
+      context: ./unichat
+      dockerfile: ms-usuarios/Dockerfile
+    image: unichat-ms-usuarios:latest
+    container_name: ms-usuarios
+    environment:
+      SERVICE_NAME: ms-usuarios
+      PORT: "8081"
+      INSTANCE_ID: replica-1
+      DATABASE_URL: postgres://${POSTGRES_USER:-unichat}:${POSTGRES_PASSWORD:-unichat}@postgres-usuarios:5432/usuarios?sslmode=disable
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres-usuarios:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  ms-usuarios-2:
+    build:
+      context: ./unichat
+      dockerfile: ms-usuarios/Dockerfile
+    image: unichat-ms-usuarios:latest
+    container_name: ms-usuarios-2
+    environment:
+      SERVICE_NAME: ms-usuarios
+      PORT: "8081"
+      INSTANCE_ID: replica-2
+      DATABASE_URL: postgres://${POSTGRES_USER:-unichat}:${POSTGRES_PASSWORD:-unichat}@postgres-usuarios:5432/usuarios?sslmode=disable
+    ports:
+      - "8084:8081"
+    depends_on:
+      postgres-usuarios:
+        condition: service_healthy
+      ms-usuarios:
+        condition: service_started
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  ms-salas:
+    build:
+      context: ./unichat
+      dockerfile: ms-salas/Dockerfile
+    image: unichat-ms-salas:latest
+    container_name: ms-salas
+    environment:
+      SERVICE_NAME: ms-salas
+      PORT: "8082"
+      INSTANCE_ID: salas-1
+      DATABASE_URL: postgres://${POSTGRES_USER:-unichat}:${POSTGRES_PASSWORD:-unichat}@postgres-salas:5432/salas?sslmode=disable
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres-salas:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  ms-historial:
+    build:
+      context: ./unichat
+      dockerfile: ms-historial/Dockerfile
+    image: unichat-ms-historial:latest
+    container_name: ms-historial
+    environment:
+      SERVICE_NAME: ms-historial
+      PORT: "8083"
+      INSTANCE_ID: historial-1
+      DATABASE_URL: postgres://${POSTGRES_USER:-unichat}:${POSTGRES_PASSWORD:-unichat}@postgres-historial:5432/historial?sslmode=disable
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres-historial:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  chat-server-1:
+    <<: *chat-server
+    container_name: chat-server-1
+    environment:
+      <<: *chat-env
+      INSTANCE_ID: chat-server-1
+    ports:
+      - "8091:8090"
+
+  chat-server-2:
+    <<: *chat-server
+    container_name: chat-server-2
+    environment:
+      <<: *chat-env
+      INSTANCE_ID: chat-server-2
+    ports:
+      - "8092:8090"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ms-salas:
+        condition: service_healthy
+      chat-server-1:
+        condition: service_started
+
+  chat-server-3:
+    <<: *chat-server
+    container_name: chat-server-3
+    environment:
+      <<: *chat-env
+      INSTANCE_ID: chat-server-3
+    ports:
+      - "8093:8090"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ms-salas:
+        condition: service_healthy
+      chat-server-1:
+        condition: service_started
+
+  api-gateway-1:
+    <<: *api-gateway
+    container_name: api-gateway-1
+    environment:
+      <<: *gateway-env
+      INSTANCE_ID: gateway-1
+    ports:
+      - "8088:8080" # acceso directo para depuración (el tráfico del cliente entra por haproxy:8080)
+
+  api-gateway-2:
+    <<: *api-gateway
+    container_name: api-gateway-2
+    environment:
+      <<: *gateway-env
+      INSTANCE_ID: gateway-2
+    ports:
+      - "8089:8080" # acceso directo para depuración
+    depends_on:
+      ms-usuarios:
+        condition: service_healthy
+      ms-usuarios-2:
+        condition: service_healthy
+      ms-salas:
+        condition: service_healthy
+      ms-historial:
+        condition: service_healthy
+      chat-server-1:
+        condition: service_healthy
+      chat-server-2:
+        condition: service_healthy
+      chat-server-3:
+        condition: service_healthy
+      api-gateway-1:
+        condition: service_started
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: haproxy
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "8080:80"   # entrada única del sistema (HTTP + WebSocket)
+      - "8404:8404" # estadísticas en vivo: http://localhost:8404/stats
+    depends_on:
+      api-gateway-1:
+        condition: service_healthy
+      api-gateway-2:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8404/stats || exit 1"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 3s
+    networks: [unichat-red]
+
+  sistema-externo:
+    build:
+      context: ./unichat
+      dockerfile: sistema-externo/Dockerfile
+    image: unichat-sistema-externo:latest
+    container_name: sistema-externo
+    environment:
+      SERVICE_NAME: sistema-externo
+      PORT: "8080"
+      INSTANCE_ID: sistema-externo-1
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8085:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  worker-notificaciones:
+    build:
+      context: ./unichat
+      dockerfile: worker-notificaciones/Dockerfile
+    image: unichat-worker-notificaciones:latest
+    container_name: worker-notificaciones
+    environment:
+      SERVICE_NAME: worker-notificaciones
+      PORT: "8080"
+      INSTANCE_ID: worker-notificaciones-1
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      RABBITMQ_MGMT_URL: http://guest:guest@rabbitmq:15672
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_EXTERNO_URL: ${WEBHOOK_EXTERNO_URL:-http://sistema-externo:8080/webhook}
+      TELEGRAM_MOCK: ${TELEGRAM_MOCK:-true}
+      TELEGRAM_MOCK_URL: http://sistema-externo:8080/webhook/telegram
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    ports:
+      - "8086:8080"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sistema-externo:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    networks: [unichat-red]
+
+  web-cliente:
+    build:
+      context: ./unichat
+      dockerfile: web-cliente/Dockerfile
+    image: unichat-web-cliente:latest
+    container_name: web-cliente
+    ports:
+      - "8000:80"
+    depends_on:
+      haproxy:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 3s
+    networks: [unichat-red]
+
+networks:
+  unichat-red:
+    name: unichat-red
